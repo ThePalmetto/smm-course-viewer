@@ -42,6 +42,7 @@ class Draw {
         /*eslint no-undef: "error"*/
         this._monsters = new MonsterDraw(this._gameMode, this._gameTheme);
         this._images = [this._blocks.getTheme(), this._monsters.getTheme()];
+        this._burnerOffSprite = null;
         /* draw configurations */
         let compare = function(a,b) {
             if (a.z < b.z) { return -1; }
@@ -116,7 +117,10 @@ class Draw {
      */
     _drawObjects(_objects) {
         const $this = this;
-        var imageCount = $this._images.length,
+        const hasInactiveBurners = _objects.some(function(courseObject) {
+            return courseObject.type === 54 && courseObject.subType;
+        });
+        var imageCount = $this._images.length + (hasInactiveBurners ? 1 : 0),
             loadedCount = 0;
         /* onerror event */
         var onerror = function(err) {
@@ -170,6 +174,20 @@ class Draw {
             img.onload = onload; 
             img.onerror = onerror;
         });
+
+        if (hasInactiveBurners) {
+            const sprite = new Image();
+            sprite.onload = function() {
+                $this._burnerOffSprite = sprite;
+                onload();
+            };
+            sprite.onerror = function(err) {
+                onerror(err);
+                onload();
+            };
+            const filename = $this._gameMode === "M1" ? "burner-off-m1.png" : "burner-off.png";
+            sprite.src = "./layout/draw/monster/" + filename;
+        }
     }
 
     /**
@@ -232,24 +250,13 @@ class Draw {
         if (courseObject.type === 54) {
             let angle = courseObject.direction * Math.PI / 2;
             let tiles = def.extend(courseObject);
+            const offSprite = courseObject.subType ? $this._burnerOffSprite : null;
 
-            // SMB1 and SMB3 do not have dedicated inactive burner artwork.
-            // Use transparent tiles for the inactive flame.
-            if (
-                ($this._gameMode === "M1" || $this._gameMode === "M3") &&
-                courseObject.subType
-            ) {
-                tiles = tiles.map(function (tile, index) {
-                    if (index === 0) {
-                        return tile; // Preserve the burner base.
-                    }
-
-                    return {
-                        ...tile,
-                        xT: 15,
-                        yT: 19 - (index - 1)
-                    };
-                });
+            // Draw only the base from the atlas when using the custom sprite.
+            // If the sprite fails to load, SMB1 and SMB3 have no off-state atlas art.
+            if (offSprite || (courseObject.subType &&
+                ($this._gameMode === "M1" || $this._gameMode === "M3"))) {
+                tiles = tiles.slice(0, 1);
             }
 
             let baseX = x * _base;
@@ -274,6 +281,14 @@ class Draw {
                     _base, _base
                 );
             });
+
+            if (offSprite) {
+                $this._context.drawImage(
+                    offSprite,
+                    -_base / 2, -3.5 * _base,
+                    _base, 3 * _base
+                );
+            }
 
             $this._context.restore();
             return;
